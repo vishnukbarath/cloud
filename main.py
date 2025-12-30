@@ -1,4 +1,5 @@
-from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi import FastAPI, File, UploadFile, HTTPException, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -25,11 +26,23 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Generic ONNX Model API", version="1.0.0")
 
-# CORS
+# Security: Trusted hosts (optional, configure via env)
+trusted_hosts = os.getenv("TRUSTED_HOSTS", "*").split(",")
+if trusted_hosts != ["*"]:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts)
+
+# Maximum file size: 10MB (configurable via env)
+MAX_FILE_SIZE = int(os.getenv("MAX_FILE_SIZE", 10 * 1024 * 1024))  # 10MB in bytes
+
+# CORS - Configure for production (use environment variables)
+allowed_origins = os.getenv("ALLOWED_ORIGINS", "*").split(",")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], allow_credentials=True,
-    allow_methods=["*"], allow_headers=["*"]
+    allow_origins=allowed_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+    max_age=3600
 )
 
 # Static
@@ -57,15 +70,21 @@ async def detect_emotion(file: UploadFile = File(...)):
             logger.error("Model not loaded when attempting detection")
             raise HTTPException(status_code=500, detail="Model not loaded")
 
-        if not file.content_type or not file.content_type.startswith("image/"):
+        # Validate file type
+        allowed_types = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]
+        if not file.content_type or file.content_type not in allowed_types:
             logger.warning(f"Invalid file type uploaded: {file.content_type}")
-            raise HTTPException(status_code=400, detail="File must be an image")
+            raise HTTPException(status_code=400, detail=f"File must be an image. Allowed types: {', '.join(allowed_types)}")
 
         logger.info(f"Processing image upload: {file.filename}")
         image_data = await file.read()
         
         if len(image_data) == 0:
             raise HTTPException(status_code=400, detail="Empty file uploaded")
+        
+        if len(image_data) > MAX_FILE_SIZE:
+            logger.warning(f"File too large: {len(image_data)} bytes (max: {MAX_FILE_SIZE})")
+            raise HTTPException(status_code=400, detail=f"File size exceeds maximum allowed size of {MAX_FILE_SIZE // (1024*1024)}MB")
         
         image = Image.open(io.BytesIO(image_data)).convert("RGB")
         input_shape = model.input_shape[-2:]
@@ -102,6 +121,10 @@ async def detect_emotion_base64(data: dict):
         
         if len(image_data) == 0:
             raise HTTPException(status_code=400, detail="Empty image data")
+        
+        if len(image_data) > MAX_FILE_SIZE:
+            logger.warning(f"Base64 image too large: {len(image_data)} bytes (max: {MAX_FILE_SIZE})")
+            raise HTTPException(status_code=400, detail=f"Image size exceeds maximum allowed size of {MAX_FILE_SIZE // (1024*1024)}MB")
         
         image = Image.open(io.BytesIO(image_data)).convert("RGB")
         input_shape = model.input_shape[-2:]
