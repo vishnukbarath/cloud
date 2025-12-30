@@ -1,7 +1,10 @@
 import onnxruntime as ort
 import numpy as np
 import os
+import logging
 from typing import List, Dict, Optional
+
+logger = logging.getLogger(__name__)
 
 class GenericONNXModel:
     def __init__(self, model_path: str = "models/model.onnx", labels: Optional[List[str]] = None):
@@ -14,18 +17,23 @@ class GenericONNXModel:
 
     def _load_model(self):
         if not os.path.exists(self.model_path):
+            logger.error(f"Model file not found at {self.model_path}")
             raise FileNotFoundError(f"Model file not found at {self.model_path}")
 
-        providers = ['CUDAExecutionProvider', 'CPUExecutionProvider']
-        self.session = ort.InferenceSession(self.model_path, providers=providers)
+        try:
+            providers = ['CUDAExecutionProvider', 'CPUExecutionProvider']
+            self.session = ort.InferenceSession(self.model_path, providers=providers)
 
-        input_info = self.session.get_inputs()[0]
-        self.input_name = input_info.name
-        self.input_shape = input_info.shape
+            input_info = self.session.get_inputs()[0]
+            self.input_name = input_info.name
+            self.input_shape = input_info.shape
 
-        print(f"[INFO] Loaded ONNX model: {self.model_path}")
-        print(f"[INFO] Input name: {self.input_name}")
-        print(f"[INFO] Input shape: {self.input_shape}")
+            logger.info(f"Loaded ONNX model: {self.model_path}")
+            logger.info(f"Input name: {self.input_name}")
+            logger.info(f"Input shape: {self.input_shape}")
+        except Exception as e:
+            logger.error(f"Failed to load ONNX model: {e}", exc_info=True)
+            raise
 
     def predict(self, image: np.ndarray) -> List[Dict]:
         if self.session is None:
