@@ -196,35 +196,14 @@ class MoodDetectionApp {
             const data = await response.json();
             
             if (!response.ok) {
-                const errorMsg = data.error || data.detail || 'Failed to analyze image';
-                throw new Error(errorMsg);
-            }
-            
-            if (!data.success) {
-                throw new Error(data.error || 'Analysis failed');
+                throw new Error(data.detail || 'Failed to analyze image');
             }
             
             this.displayResults(data.results);
             
         } catch (error) {
             console.error('Error analyzing image:', error);
-            let errorMessage = error.message;
-            
-            // Handle network errors
-            if (error instanceof TypeError && error.message.includes('fetch')) {
-                errorMessage = 'Network error. Please check your connection and try again.';
-            }
-            
-            // Handle specific HTTP errors
-            if (error.message.includes('413') || error.message.includes('too large')) {
-                errorMessage = 'Image file is too large. Please use a smaller image (max 10MB).';
-            } else if (error.message.includes('400') || error.message.includes('Invalid')) {
-                errorMessage = 'Invalid image format. Please use JPEG, PNG, WebP, or GIF.';
-            } else if (error.message.includes('503') || error.message.includes('Model not loaded')) {
-                errorMessage = 'Service temporarily unavailable. Please try again later.';
-            }
-            
-            this.showError(errorMessage);
+            this.showError(error.message);
         } finally {
             this.hideLoading();
         }
@@ -258,22 +237,8 @@ class MoodDetectionApp {
     }
     
     processFile(file) {
-        // Validate file type
-        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
-        if (!allowedTypes.includes(file.type)) {
-            this.showError('Please select a valid image file (JPEG, PNG, WebP, or GIF).');
-            return;
-        }
-        
-        // Validate file size (10MB max)
-        const maxSize = 10 * 1024 * 1024; // 10MB
-        if (file.size > maxSize) {
-            this.showError(`File size exceeds 10MB limit. Please select a smaller image.`);
-            return;
-        }
-        
-        if (file.size === 0) {
-            this.showError('Selected file is empty. Please choose a valid image.');
+        if (!file.type.startsWith('image/')) {
+            this.showError('Please select an image file.');
             return;
         }
         
@@ -282,10 +247,6 @@ class MoodDetectionApp {
             this.previewImage.src = e.target.result;
             this.uploadedImage.style.display = 'block';
             this.uploadArea.style.display = 'none';
-            this.hideError(); // Clear any previous errors
-        };
-        reader.onerror = () => {
-            this.showError('Failed to read file. Please try again.');
         };
         reader.readAsDataURL(file);
     }
@@ -306,35 +267,14 @@ class MoodDetectionApp {
             const data = await response.json();
             
             if (!response.ok) {
-                const errorMsg = data.error || data.detail || 'Failed to analyze uploaded image';
-                throw new Error(errorMsg);
-            }
-            
-            if (!data.success) {
-                throw new Error(data.error || 'Analysis failed');
+                throw new Error(data.detail || 'Failed to analyze image');
             }
             
             this.displayResults(data.results);
             
         } catch (error) {
             console.error('Error analyzing uploaded image:', error);
-            let errorMessage = error.message;
-            
-            // Handle network errors
-            if (error instanceof TypeError && error.message.includes('fetch')) {
-                errorMessage = 'Network error. Please check your connection and try again.';
-            }
-            
-            // Handle specific HTTP errors
-            if (error.message.includes('413') || error.message.includes('too large')) {
-                errorMessage = 'Image file is too large. Please use a smaller image (max 10MB).';
-            } else if (error.message.includes('400') || error.message.includes('Invalid')) {
-                errorMessage = 'Invalid image format. Please use JPEG, PNG, WebP, or GIF.';
-            } else if (error.message.includes('503') || error.message.includes('Model not loaded')) {
-                errorMessage = 'Service temporarily unavailable. Please try again later.';
-            }
-            
-            this.showError(errorMessage);
+            this.showError(error.message);
         } finally {
             this.hideLoading();
         }
@@ -389,11 +329,6 @@ class MoodDetectionApp {
     async showModelInfo() {
         try {
             const response = await fetch('/model-info');
-            
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-            
             const data = await response.json();
             
             this.modalTitle.textContent = 'Model Information';
@@ -402,27 +337,21 @@ class MoodDetectionApp {
                     <h4>Model Status</h4>
                     <p><strong>Loaded:</strong> ${data.model_loaded ? '✅ Yes' : '❌ No'}</p>
                     ${data.input_shape ? `<p><strong>Input Shape:</strong> ${JSON.stringify(data.input_shape)}</p>` : ''}
-                    ${data.labels ? `<p><strong>Emotions:</strong> ${data.labels.join(', ')}</p>` : ''}
-                    ${!data.model_loaded ? '<p style="color: #dc3545;"><strong>Warning:</strong> Model is not loaded. Emotion detection will not work.</p>' : ''}
+                    ${data.emotions ? `<p><strong>Emotions:</strong> ${data.emotions.join(', ')}</p>` : ''}
+                    <p><strong>Message:</strong> ${data.message}</p>
                 </div>
             `;
             
             this.showModal();
             
         } catch (error) {
-            console.error('Error fetching model info:', error);
-            this.showError('Failed to fetch model information. Please try again.');
+            this.showError('Failed to fetch model information.');
         }
     }
     
     async showHealthCheck() {
         try {
             const response = await fetch('/health');
-            
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-            
             const data = await response.json();
             
             this.modalTitle.textContent = 'Health Check';
@@ -431,28 +360,21 @@ class MoodDetectionApp {
                     <h4>API Status</h4>
                     <p><strong>Status:</strong> ${data.status === 'healthy' ? '✅ Healthy' : '❌ Unhealthy'}</p>
                     <p><strong>Model Loaded:</strong> ${data.model_loaded ? '✅ Yes' : '❌ No'}</p>
-                    <p><strong>Timestamp:</strong> ${data.timestamp ? new Date(data.timestamp).toLocaleString() : new Date().toLocaleString()}</p>
-                    ${!data.model_loaded ? '<p style="color: #dc3545; margin-top: 10px;"><strong>Warning:</strong> Model is not loaded. Please check server logs.</p>' : ''}
+                    <p><strong>Message:</strong> ${data.message}</p>
+                    <p><strong>Timestamp:</strong> ${new Date().toLocaleString()}</p>
                 </div>
             `;
             
             this.showModal();
             
         } catch (error) {
-            console.error('Error performing health check:', error);
-            this.showError('Failed to perform health check. The server may be unavailable.');
+            this.showError('Failed to perform health check.');
         }
     }
     
     async checkModelStatus() {
         try {
             const response = await fetch('/health');
-            
-            if (!response.ok) {
-                console.warn('Health check failed:', response.status);
-                return;
-            }
-            
             const data = await response.json();
             
             if (!data.model_loaded) {
@@ -461,7 +383,6 @@ class MoodDetectionApp {
             
         } catch (error) {
             console.warn('Could not check model status:', error);
-            // Don't show error to user on initial load failure
         }
     }
     
