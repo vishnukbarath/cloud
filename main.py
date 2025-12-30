@@ -12,13 +12,14 @@ from datetime import datetime
 
 from models.emotion_model import GenericONNXModel
 from utils.image_processing import preprocess_image
+from config import Config
 
 # Configure logging
 logging.basicConfig(
-    level=logging.INFO,
+    level=getattr(logging, Config.LOG_LEVEL.upper(), logging.INFO),
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler('app.log'),
+        logging.FileHandler(Config.LOG_FILE),
         logging.StreamHandler()
     ]
 )
@@ -27,15 +28,11 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title="Generic ONNX Model API", version="1.0.0")
 
 # Security: Trusted hosts (optional, configure via env)
-trusted_hosts = os.getenv("TRUSTED_HOSTS", "*").split(",")
-if trusted_hosts != ["*"]:
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts)
-
-# Maximum file size: 10MB (configurable via env)
-MAX_FILE_SIZE = int(os.getenv("MAX_FILE_SIZE", 10 * 1024 * 1024))  # 10MB in bytes
+if Config.TRUSTED_HOSTS != ["*"]:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=Config.TRUSTED_HOSTS)
 
 # CORS - Configure for production (use environment variables)
-allowed_origins = os.getenv("ALLOWED_ORIGINS", "*").split(",")
+allowed_origins = Config.ALLOWED_ORIGINS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
@@ -50,9 +47,9 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # Load model
 try:
-    model_labels = ["angry", "disgust", "fearful", "happy", "neutral", "sad", "surprised"]
-    model = GenericONNXModel(model_path="models/mood_model.onnx", labels=model_labels)
-    logger.info("Model loaded successfully")
+    model_labels = Config.get_model_labels()
+    model = GenericONNXModel(model_path=Config.MODEL_PATH, labels=model_labels)
+    logger.info(f"Model loaded successfully from {Config.MODEL_PATH}")
 except Exception as e:
     logger.error(f"Failed to load model: {e}", exc_info=True)
     model = None
@@ -82,9 +79,9 @@ async def detect_emotion(file: UploadFile = File(...)):
         if len(image_data) == 0:
             raise HTTPException(status_code=400, detail="Empty file uploaded")
         
-        if len(image_data) > MAX_FILE_SIZE:
-            logger.warning(f"File too large: {len(image_data)} bytes (max: {MAX_FILE_SIZE})")
-            raise HTTPException(status_code=400, detail=f"File size exceeds maximum allowed size of {MAX_FILE_SIZE // (1024*1024)}MB")
+        if len(image_data) > Config.MAX_FILE_SIZE:
+            logger.warning(f"File too large: {len(image_data)} bytes (max: {Config.MAX_FILE_SIZE})")
+            raise HTTPException(status_code=400, detail=f"File size exceeds maximum allowed size of {Config.MAX_FILE_SIZE // (1024*1024)}MB")
         
         image = Image.open(io.BytesIO(image_data)).convert("RGB")
         input_shape = model.input_shape[-2:]
@@ -122,9 +119,9 @@ async def detect_emotion_base64(data: dict):
         if len(image_data) == 0:
             raise HTTPException(status_code=400, detail="Empty image data")
         
-        if len(image_data) > MAX_FILE_SIZE:
-            logger.warning(f"Base64 image too large: {len(image_data)} bytes (max: {MAX_FILE_SIZE})")
-            raise HTTPException(status_code=400, detail=f"Image size exceeds maximum allowed size of {MAX_FILE_SIZE // (1024*1024)}MB")
+        if len(image_data) > Config.MAX_FILE_SIZE:
+            logger.warning(f"Base64 image too large: {len(image_data)} bytes (max: {Config.MAX_FILE_SIZE})")
+            raise HTTPException(status_code=400, detail=f"Image size exceeds maximum allowed size of {Config.MAX_FILE_SIZE // (1024*1024)}MB")
         
         image = Image.open(io.BytesIO(image_data)).convert("RGB")
         input_shape = model.input_shape[-2:]
@@ -170,12 +167,13 @@ def open_browser():
 if __name__ == "__main__":
     import uvicorn
 
-    # Auto-open browser in separate thread
-    threading.Timer(1.5, open_browser).start()
+    # Auto-open browser in separate thread (if enabled)
+    if Config.AUTO_OPEN_BROWSER:
+        threading.Timer(1.5, open_browser).start()
 
     uvicorn.run(
         "main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=True
+        host=Config.HOST,
+        port=Config.PORT,
+        reload=Config.RELOAD
     )
