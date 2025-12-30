@@ -1,8 +1,10 @@
-from fastapi import FastAPI, File, UploadFile, HTTPException, Request
+from fastapi import FastAPI, File, UploadFile, HTTPException, Request, status
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, Field
 from PIL import Image
 import base64, io, os
 import webbrowser
@@ -25,7 +27,68 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Generic ONNX Model API", version="1.0.0")
+app = FastAPI(
+    title="Emotion Detection API",
+    version="1.0.0",
+    description="Real-time emotion detection using ONNX models",
+    docs_url="/docs",
+    redoc_url="/redoc"
+)
+
+
+# Request/Response models
+class Base64ImageRequest(BaseModel):
+    """Request model for base64 image detection"""
+    image: str = Field(..., description="Base64-encoded image string")
+
+
+class ErrorResponse(BaseModel):
+    """Standard error response model"""
+    success: bool = False
+    error: str
+    detail: str = None
+
+
+# Exception handlers
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Handle request validation errors"""
+    logger.warning(f"Validation error: {exc.errors()}")
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={
+            "success": False,
+            "error": "Validation error",
+            "detail": exc.errors()
+        }
+    )
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    """Handle HTTP exceptions with consistent format"""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "success": False,
+            "error": exc.detail,
+            "status_code": exc.status_code
+        }
+    )
+
+
+@app.exception_handler(Exception)
+async def general_exception_handler(request: Request, exc: Exception):
+    """Handle unexpected exceptions"""
+    logger.error(f"Unexpected error: {exc}", exc_info=True)
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "success": False,
+            "error": "Internal server error",
+            "detail": "An unexpected error occurred. Please try again later."
+        }
+    )
 
 # Security: Trusted hosts (optional, configure via env)
 if Config.TRUSTED_HOSTS != ["*"]:
@@ -83,23 +146,35 @@ async def detect_emotion(file: UploadFile = File(...)) -> JSONResponse:
     try:
         if model is None:
             logger.error("Model not loaded when attempting detection")
-            raise HTTPException(status_code=500, detail="Model not loaded")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Model not loaded. Please check server logs."
+            )
 
         # Validate file type
         allowed_types = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]
         if not file.content_type or file.content_type not in allowed_types:
             logger.warning(f"Invalid file type uploaded: {file.content_type}")
-            raise HTTPException(status_code=400, detail=f"File must be an image. Allowed types: {', '.join(allowed_types)}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"File must be an image. Allowed types: {', '.join(allowed_types)}"
+            )
 
         logger.info(f"Processing image upload: {file.filename}")
         image_data = await file.read()
         
         if len(image_data) == 0:
-            raise HTTPException(status_code=400, detail="Empty file uploaded")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Empty file uploaded"
+            )
         
         if len(image_data) > Config.MAX_FILE_SIZE:
             logger.warning(f"File too large: {len(image_data)} bytes (max: {Config.MAX_FILE_SIZE})")
-            raise HTTPException(status_code=400, detail=f"File size exceeds maximum allowed size of {Config.MAX_FILE_SIZE // (1024*1024)}MB")
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"File size exceeds maximum allowed size of {Config.MAX_FILE_SIZE // (1024*1024)}MB"
+            )
         
         image = Image.open(io.BytesIO(image_data)).convert("RGB")
         input_shape = model.input_shape[-2:]
@@ -115,8 +190,8 @@ async def detect_emotion(file: UploadFile = File(...)) -> JSONResponse:
         raise HTTPException(status_code=500, detail=f"Error processing image: {str(e)}")
 
 
-@app.post("/detect-emotion-base64")
-async def detect_emotion_base64(data: dict) -> JSONResponse:
+@app.post("/detect-emotion-base64", response_model=dict)
+async def detect_emotion_base64(data: Base64ImageRequest) -> JSONResponse:
     """
     Detect emotions in a base64-encoded image.
     
@@ -132,26 +207,41 @@ async def detect_emotion_base64(data: dict) -> JSONResponse:
     try:
         if model is None:
             logger.error("Model not loaded when attempting base64 detection")
-            raise HTTPException(status_code=500, detail="Model not loaded")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Model not loaded. Please check server logs."
+            )
 
-        if "image" not in data or not data["image"]:
+        if not data.image or not data.image.strip():
             logger.warning("Base64 request missing image data")
-            raise HTTPException(status_code=400, detail="No image provided")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No image provided"
+            )
 
         logger.info("Processing base64 image")
         try:
-            image_str = data["image"].split(",")[1] if "," in data["image"] else data["image"]
-            image_data = base64.b64decode(image_str)
+            image_str = data.image.split(",")[1] if "," in data.image else data.image
+            image_data = base64.b64decode(image_str, validate=True)
         except Exception as e:
             logger.error(f"Failed to decode base64 image: {e}")
-            raise HTTPException(status_code=400, detail="Invalid base64 image data")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid base64 image data. Please ensure the image is properly encoded."
+            )
         
         if len(image_data) == 0:
-            raise HTTPException(status_code=400, detail="Empty image data")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Empty image data"
+            )
         
         if len(image_data) > Config.MAX_FILE_SIZE:
             logger.warning(f"Base64 image too large: {len(image_data)} bytes (max: {Config.MAX_FILE_SIZE})")
-            raise HTTPException(status_code=400, detail=f"Image size exceeds maximum allowed size of {Config.MAX_FILE_SIZE // (1024*1024)}MB")
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"Image size exceeds maximum allowed size of {Config.MAX_FILE_SIZE // (1024*1024)}MB"
+            )
         
         image = Image.open(io.BytesIO(image_data)).convert("RGB")
         input_shape = model.input_shape[-2:]
