@@ -56,12 +56,30 @@ except Exception as e:
 
 
 @app.get("/")
-async def root():
+async def root() -> RedirectResponse:
+    """
+    Root endpoint that redirects to the main application page.
+    
+    Returns:
+        Redirect response to the static HTML page
+    """
     return RedirectResponse(url="/static/index.html")
 
 
 @app.post("/detect-emotion")
-async def detect_emotion(file: UploadFile = File(...)):
+async def detect_emotion(file: UploadFile = File(...)) -> JSONResponse:
+    """
+    Detect emotions in an uploaded image file.
+    
+    Args:
+        file: Uploaded image file (JPEG, PNG, WebP, or GIF)
+        
+    Returns:
+        JSON response with detected emotions and confidence scores
+        
+    Raises:
+        HTTPException: If model is not loaded, file is invalid, or processing fails
+    """
     try:
         if model is None:
             logger.error("Model not loaded when attempting detection")
@@ -98,7 +116,19 @@ async def detect_emotion(file: UploadFile = File(...)):
 
 
 @app.post("/detect-emotion-base64")
-async def detect_emotion_base64(data: dict):
+async def detect_emotion_base64(data: dict) -> JSONResponse:
+    """
+    Detect emotions in a base64-encoded image.
+    
+    Args:
+        data: Dictionary containing 'image' key with base64-encoded image string
+        
+    Returns:
+        JSON response with detected emotions and confidence scores
+        
+    Raises:
+        HTTPException: If model is not loaded, image data is invalid, or processing fails
+    """
     try:
         if model is None:
             logger.error("Model not loaded when attempting base64 detection")
@@ -138,7 +168,16 @@ async def detect_emotion_base64(data: dict):
 
 
 @app.get("/health")
-async def health_check():
+async def health_check() -> dict:
+    """
+    Health check endpoint for monitoring and status checks.
+    
+    Returns:
+        Dictionary containing:
+        - status: Health status ("healthy")
+        - model_loaded: Whether the emotion detection model is loaded
+        - timestamp: Current server timestamp
+    """
     return {
         "status": "healthy",
         "model_loaded": model is not None,
@@ -147,7 +186,16 @@ async def health_check():
 
 
 @app.get("/model-info")
-async def model_info():
+async def model_info() -> dict:
+    """
+    Get information about the loaded emotion detection model.
+    
+    Returns:
+        Dictionary containing:
+        - model_loaded: Whether the model is loaded
+        - input_shape: Model input shape (if loaded)
+        - labels: List of emotion labels (if loaded)
+    """
     if model is None:
         return {"model_loaded": False}
     info = model.get_model_info()
@@ -158,9 +206,12 @@ async def model_info():
     }
 
 
-def open_browser():
-    """Automatically open browser when server is ready"""
-    url = "http://127.0.0.1:8000/static/index.html"
+def open_browser() -> None:
+    """
+    Automatically open browser when server is ready.
+    Opens the application URL in the default web browser.
+    """
+    url = f"http://127.0.0.1:{Config.PORT}/static/index.html"
     webbrowser.open(url)
 
 
