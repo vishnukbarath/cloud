@@ -3,135 +3,112 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mood Detection App</title>
+    <title>Aura | AI Mood Neural Engine</title>
     <link rel="stylesheet" href="style.css">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;800&display=swap" rel="stylesheet">
 </head>
 <body>
+    <div class="blur-bg"></div>
     <div class="container">
         <header class="header">
-            <h1><i class="fas fa-smile"></i> Mood Detection</h1>
-            <p>Real-time emotion detection using AI</p>
+            <div class="logo">
+                <div class="logo-icon"><i class="fas fa-brain"></i></div>
+                <div>
+                    <h1>Aura <span>AI</span></h1>
+                    <p>Neural Emotion Analysis</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button class="icon-btn" id="health-check-btn" title="System Status"><i class="fas fa-bolt"></i></button>
+                <button class="icon-btn" id="model-info-btn" title="Neural Architecture"><i class="fas fa-microchip"></i></button>
+            </div>
         </header>
 
-        <main class="main-content">
-            <div class="input-section">
-                <div class="tab-buttons">
-                    <button class="tab-btn active" data-tab="camera">
-                        <i class="fas fa-camera"></i> Camera
-                    </button>
-                    <button class="tab-btn" data-tab="upload">
-                        <i class="fas fa-upload"></i> Upload
-                    </button>
+        <main class="dashboard-grid">
+            <section class="card input-card">
+                <div class="card-header">
+                    <div class="step-badge">01</div>
+                    <h3>Input Stream</h3>
+                </div>
+                
+                <div class="tab-control">
+                    <button class="tab-btn active" data-tab="camera"><i class="fas fa-video"></i> Live Cam</button>
+                    <button class="tab-btn" data-tab="upload"><i class="fas fa-file-import"></i> Upload</button>
                 </div>
 
                 <div class="tab-content">
-                    <!-- Camera Tab -->
                     <div class="tab-panel active" id="camera-tab">
-                        <div class="camera-container">
+                        <div class="viewport-wrapper">
                             <video id="video" autoplay muted playsinline></video>
                             <canvas id="canvas" style="display: none;"></canvas>
-                            <div class="camera-overlay">
-                                <div class="face-guide">
-                                    <div class="guide-text">Position your face here</div>
-                                </div>
-                            </div>
+                            <div class="scan-line"></div>
+                            <div class="face-bracket"></div>
                         </div>
-                        <div class="camera-controls">
-                            <button id="start-camera" class="btn btn-primary">
-                                <i class="fas fa-video"></i> Start Camera
-                            </button>
-                            <button id="capture" class="btn btn-secondary" disabled>
-                                <i class="fas fa-camera"></i> Capture
-                            </button>
-                            <button id="stop-camera" class="btn btn-danger" disabled>
-                                <i class="fas fa-stop"></i> Stop Camera
-                            </button>
+                        <div class="action-bar">
+                            <button id="start-camera" class="btn btn-glow">Start Stream</button>
+                            <button id="capture" class="btn btn-secondary" disabled><i class="fas fa-camera"></i></button>
+                            <button id="stop-camera" class="btn btn-outline" disabled>Stop</button>
                         </div>
                     </div>
 
-                    <!-- Upload Tab -->
                     <div class="tab-panel" id="upload-tab">
-                        <div class="upload-area" id="upload-area">
-                            <div class="upload-content">
-                                <i class="fas fa-cloud-upload-alt"></i>
-                                <h3>Drop your image here</h3>
-                                <p>or click to browse</p>
-                                <input type="file" id="file-input" accept="image/*" hidden>
+                        <div class="drop-zone" id="upload-area">
+                            <input type="file" id="file-input" accept="image/*" hidden>
+                            <div class="drop-zone-content">
+                                <div class="upload-icon-circle"><i class="fas fa-cloud-arrow-up"></i></div>
+                                <h3>Neural Port</h3>
+                                <p>Drag image or click to browse</p>
                             </div>
                         </div>
-                        <div class="uploaded-image" id="uploaded-image" style="display: none;">
-                            <img id="preview-image" alt="Uploaded image">
-                            <button class="btn btn-primary" id="analyze-upload">
-                                <i class="fas fa-brain"></i> Analyze Emotion
-                            </button>
+                        <div class="uploaded-preview-container" id="uploaded-image" style="display: none;">
+                            <img id="preview-image" alt="Preview">
+                            <button class="btn btn-glow w-100" id="analyze-upload">Run Analysis</button>
                         </div>
                     </div>
                 </div>
-            </div>
+            </section>
 
-            <div class="results-section">
-                <div class="captured-image" id="captured-image" style="display: none;">
-                    <h3>Captured Image</h3>
-                    <img id="captured-preview" alt="Captured image">
+            <section class="card results-card">
+                <div class="card-header">
+                    <div class="step-badge">02</div>
+                    <h3>Analysis Insights</h3>
                 </div>
 
-                <div class="loading" id="loading" style="display: none;">
-                    <div class="spinner"></div>
-                    <p>Analyzing emotions...</p>
+                <div class="results-placeholder" id="placeholder-text">
+                    <i class="fas fa-atom fa-spin"></i>
+                    <p>Waiting for neural input...</p>
                 </div>
 
-                <div class="error-message" id="error-message" style="display: none;">
-                    <i class="fas fa-exclamation-triangle"></i>
-                    <span id="error-text"></span>
+                <div class="loading-overlay" id="loading" style="display: none;">
+                    <div class="loader-circle"></div>
+                    <p>Processing Neurons...</p>
                 </div>
 
-                <div class="emotion-results" id="emotion-results" style="display: none;">
-                    <h3>Detected Emotions</h3>
-                    <div class="primary-emotion">
-                        <div class="emotion-icon" id="primary-emotion-icon"></div>
-                        <div class="emotion-details">
-                            <h4 id="primary-emotion-name">Happy</h4>
-                            <div class="confidence-score">
-                                <span id="primary-emotion-confidence">85%</span>
-                                <div class="confidence-bar">
-                                    <div class="confidence-fill" id="primary-confidence-fill"></div>
-                                </div>
-                            </div>
+                <div class="analysis-output" id="emotion-results" style="display: none;">
+                    <div class="primary-mood-display">
+                        <div class="mood-hex-bg" id="primary-emotion-icon">😊</div>
+                        <div class="mood-meta">
+                            <span class="label">Primary Mood</span>
+                            <h2 id="primary-emotion-name">Neutral</h2>
+                            <div class="confidence-pill" id="primary-emotion-confidence">0%</div>
                         </div>
                     </div>
-                    
-                    <div class="all-emotions" id="all-emotions">
-                        <!-- Emotion bars will be dynamically inserted here -->
-                    </div>
+
+                    <div class="stats-grid" id="all-emotions">
+                        </div>
                 </div>
-            </div>
+            </section>
         </main>
-
-        <footer class="footer">
-            <div class="model-info">
-                <button class="btn btn-link" id="model-info-btn">
-                    <i class="fas fa-info-circle"></i> Model Info
-                </button>
-                <button class="btn btn-link" id="health-check-btn">
-                    <i class="fas fa-heartbeat"></i> Health Check
-                </button>
-            </div>
-        </footer>
     </div>
 
-    <!-- Modal for info -->
-    <div class="modal" id="info-modal" style="display: none;">
-        <div class="modal-content">
+    <div class="modal" id="info-modal">
+        <div class="modal-glass">
             <div class="modal-header">
-                <h3 id="modal-title">Information</h3>
-                <button class="modal-close" id="modal-close">
-                    <i class="fas fa-times"></i>
-                </button>
+                <h3 id="modal-title">System Info</h3>
+                <button id="modal-close">&times;</button>
             </div>
-            <div class="modal-body" id="modal-body">
-                <!-- Content will be dynamically inserted -->
-            </div>
+            <div class="modal-body" id="modal-body"></div>
         </div>
     </div>
 
